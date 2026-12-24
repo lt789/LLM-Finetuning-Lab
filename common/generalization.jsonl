@@ -1,0 +1,24 @@
+{"category": "general", "domain": "数学", "prompt": "只写数字：17 加 26 等于多少？", "answer": "43"}
+{"category": "general", "domain": "数学", "prompt": "长方形长 8 米、宽 5 米，面积是多少平方米？只写数字。", "answer": "40"}
+{"category": "general", "domain": "逻辑", "prompt": "小林比小周高，小周比小李高。三人中谁最矮？只写姓名。", "answer": "小李"}
+{"category": "general", "domain": "逻辑", "prompt": "按规律补全下一个数，只写数字：3、6、12、24、？", "answer": "48"}
+{"category": "general", "domain": "编程", "prompt": "Python 表达式 len([2, 2, 5]) 的值是多少？只写数字。", "answer": "3"}
+{"category": "general", "domain": "编程", "prompt": "Python 表达式 'paper'[0] 的值是什么？只写一个字母，不加引号。", "answer": "p"}
+{"category": "general", "domain": "物理", "prompt": "匀速行驶的车每秒走 6 米，10 秒走多少米？只写数字。", "answer": "60"}
+{"category": "general", "domain": "物理", "prompt": "声音能否在真空中传播？只答“能”或“不能”。", "answer": "不能"}
+{"category": "general", "domain": "化学", "prompt": "氧元素的化学符号是什么？只写符号。", "answer": "O"}
+{"category": "general", "domain": "化学", "prompt": "水的化学式是什么？只写化学式。", "answer": "H2O"}
+{"category": "general", "domain": "地理", "prompt": "法国的首都是哪里？只写城市名。", "answer": "巴黎"}
+{"category": "general", "domain": "地理", "prompt": "地球上面积最大的海洋叫什么？只写名称。", "answer": "太平洋"}
+{"category": "general", "domain": "历史", "prompt": "中国第一个统一的封建王朝是哪个朝代？只写两个字。", "answer": "秦朝"}
+{"category": "general", "domain": "历史", "prompt": "第一次世界大战在哪一年结束？只写四位数字。", "answer": "1918"}
+{"category": "general", "domain": "文学", "prompt": "《西游记》中使用金箍棒的是谁？只写三个字的姓名。", "answer": "孙悟空"}
+{"category": "general", "domain": "文学", "prompt": "请补全诗句，只写后五个字：床前明月光，", "answer": "疑是地上霜"}
+{"category": "general", "domain": "英语", "prompt": "将英文单词 apple 译成中文，只写水果名。", "answer": "苹果"}
+{"category": "general", "domain": "英语", "prompt": "请写出英文单词 child 的复数形式，只写单词。", "answer": "children"}
+{"category": "general", "domain": "生活", "prompt": "现在是上午 9 点，再过 2 小时是上午几点？只写数字。", "answer": "11"}
+{"category": "general", "domain": "生活", "prompt": "一打铅笔有多少支？只写数字。", "answer": "12"}
+{"category": "general", "domain": "阅读理解", "prompt": "通知：周三的读书会改到周五，地点仍为图书馆。读书会现在是周几？只写“周几”。", "answer": "周五"}
+{"category": "general", "domain": "阅读理解", "prompt": "小明把红球给了小华，蓝球留给自己。小明留下的球是什么颜色？只写颜色名。", "answer": "蓝色"}
+{"category": "general", "domain": "科研", "prompt": "论文摘要：本文提出一种文本分类方法，未给出实验结果。准确率是多少？如果缺失只写“未报告”。", "answer": "未报告"}
+{"category": "general", "domain": "科研", "prompt": "实验记录：对照组得分 72，实验组得分 81。实验组比对照组高多少分？只写数字。", "answer": "9"}

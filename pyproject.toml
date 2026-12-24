@@ -1,0 +1,37 @@
+[project]
+name = "llm-finetuning-lab"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "lt789", email = "179150218+lt789@users.noreply.github.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "torch==2.6.0",
+    "accelerate==1.6.0",
+    "peft==0.15.2",
+    "transformers==4.51.3",
+]
+
+[project.scripts]
+llm-finetuning-lab = "llm_finetuning_lab:main"
+
+[build-system]
+requires = ["uv_build>=0.12.7,<0.13.0"]
+build-backend = "uv_build"
+
+[[tool.uv.index]]
+url = "https://mirrors.cloud.tencent.com/pypi/simple"
+default = true
+
+[tool.uv]
+package = false
+
+[[tool.uv.index]]
+name = "pytorch-cu118"
+url = "https://download.pytorch.org/whl/cu118"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu118" }

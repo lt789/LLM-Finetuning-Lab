@@ -1,0 +1,55 @@
+# Python, uv and test caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+wheels/
+.venv/
+venv/
+
+# Local training, evaluation and model caches
+outputs/
+checkpoints/
+checkpoint-*/
+models/
+HuggingFace/
+.cache/
+wandb/
+runs/
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.gguf
+pytorch_model*.bin
+adapter_model.bin
+optimizer.bin
+*.log
+
+# Local credentials and environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.huggingface/
+.netrc
+_netrc
+
+# Editor and OS files
+.vscode/
+.idea/
+.ipynb_checkpoints/
+*.bak
+*.tmp
+*.swp
+.DS_Store
+Thumbs.db
+Desktop.ini
+~$*
