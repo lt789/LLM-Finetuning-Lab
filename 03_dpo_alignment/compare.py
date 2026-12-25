@@ -19,7 +19,7 @@ def compare(root=ROOT):
         run = record.parents[1]
         groups.extend(collect(run))
         info = json.loads(record.read_text(encoding="utf8"))
-        for path in sorted(run.glob("*/scores.json")):
+        for path in sorted(run.glob("*/scores.json"), key=lambda p: (p.parent.name.startswith("eval"), len(p.parent.name), p.parent.name)):
             split = path.parent.name
             if not re.fullmatch(r"(validation|eval)(_[0-9]+)?", split):
                 continue
@@ -30,6 +30,8 @@ def compare(root=ROOT):
                 for phase in ("before", "after"):
                     row[f"{phase}_{key}"] = scores[phase][key]
             rows.append(row)
+    rows.sort(key=lambda r: (r["epochs"], r["run"]))
+    groups.sort(key=lambda g: (g["meta"]["epochs"], g["run"]))
     if not rows:
         raise SystemExit("没有可汇总的实验，请先运行 train。")
     with (root/"comparison.csv").open("w", newline="", encoding="utf-8-sig") as stream:
