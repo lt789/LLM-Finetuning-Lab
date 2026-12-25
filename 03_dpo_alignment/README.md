@@ -129,3 +129,22 @@ uv run --frozen python 03_dpo_alignment/compare.py
 前后差值用百分点表示。对高为优的指标，未命中变命中算改善，反向为退步。多余输出和重复字段方向相反。格式合规与内容正确分别计算，例如三项用顿号连成一行时内容可以全部正确，三行格式仍不合规。报告中 1 表示条件成立，0 表示条件不成立。
 
 Loss 是每次参数更新的平均 DPO 损失。移动平均取当前及之前最多 10 步，轮均值为每轮所有步的算术均值，按每轮步数一致划分。训练秒数不含评估，峰值显存为训练阶段 PyTorch 分配的峰值 MiB。损失降低不能单独说明泛化能力提升。
+
+## Prompt 对照实验
+
+从仓库根目录运行 [prompt_experiment.py](prompt_experiment.py)。只推理，不训练。默认比较原始指令模型和本项目同底模、未叠加 SFT 的 DPO 权重。使用 GPU 时按原实验使用 FP16 和贪心生成，最多生成 96 个新 Token。
+
+~~~powershell
+uv run --frozen python 03_dpo_alignment/prompt_experiment.py --split validation
+~~~
+
+先用以下命令快速验证底模和第 4 轮的前两题。去掉 --limit 2 即可跑该组的全部验证题。--run 后可接多个目录名，以空格隔开。
+
+~~~powershell
+uv run --frozen python 03_dpo_alignment/prompt_experiment.py --split validation --run dpo_r8_epoch4_lr1e-5 --limit 2
+~~~
+
+- [V1](prompts/v1_original.txt) 使用原始问题。[V2](prompts/v2_multiline.txt) 保留任务要求，换成显式分行模板。[V3](prompts/v3_strict.txt) 进一步重写指令，明确禁止多余输出、编造和用逗号或顿号连接字段。所有版本保留摘要和偏好对。V3 同时改变多条要求，无法将差异归因于某一条。
+- 默认按设备、集合、题序和样本字段核对旧记录。V1 底模取第一组的 before，适配器取各自的 after。旧记录无法证明权重文件和生成设置未变，若更换过模型、改过推理设置或要严格复测，请追加 --fresh。--cpu 使用 CPU。确定配置后可将 --split validation 改为 --split test。
+- 每次在 outputs/prompt_experiment/ 下按集合与时间新建目录，预览带 preview 标记。每个模型分别保存三个 JSON，含预测和评分。每跑完一个模型会刷新本次 comparison.html。打开终端最后打印的文件，切换指标、模型和改善或退步筛选条件。报告不修改训练结果。
+- 默认主指标为同一题同时满足三字段全对和三行格式合规的比例。另可查看前述 11 项指标，偏好命中随不同提示重新计算或复用 V1 对应记录。先用验证集选提示，避免反复根据测试集调整。

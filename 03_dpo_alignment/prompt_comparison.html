@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>科研摘要 · Prompt 对照</title>
+<style>
+body{margin:0;background:#eef4f5;color:#163446;font:15px/1.7 "Microsoft YaHei",sans-serif}
+main{max-width:1180px;margin:auto;padding:22px}header,section{background:white;border-radius:16px;padding:22px;margin-bottom:16px;overflow:auto}
+header{background:#12364a;color:white}header small{color:#89e1ce;letter-spacing:2px}
+h1,h2,p{margin:0 0 8px}h1{font-size:26px}h2{font-size:19px}select,input{font:inherit;padding:5px;border:1px solid #bbcbd1;border-radius:6px;max-width:100%;margin:5px}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}
+td,th{padding:10px;text-align:left;border-bottom:1px solid #dbe5e7}
+i{display:block;height:5px;background:#218773;border-radius:4px}b{color:#087a62}.bad{color:#bf4729}.neutral,small{color:#516977}
+summary{cursor:pointer;font-weight:bold;padding:8px 0}details{border-bottom:1px solid #dae4e7}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;background:#eff5f6;padding:12px;border-radius:8px;margin:6px 0}.grid>div{min-width:0}
+@media(max-width:740px){.grid{grid-template-columns:1fr}main{padding:8px}}
+</style>
+<main><header><small>03　/　PROMPT 对照实验</small><h1>换一种提问方式，模型答得更好吗？</h1><div id="meta"></div></header>
+<section><h2>同一模型 · 三种提示</h2>
+V1 原始问题　/　V2 三行模板　/　V3 强化约束<br>
+<label>指标<select id="metric"></select></label><p id="rule"></p>
+<div id="table"></div><small>变化单位为百分点，均与本行 V1 相比。分母为当前集合的题数。每个提示下的偏好命中单独计算。</small></section>
+<section><h2>逐题对照</h2><select id="model"></select><select id="filter"><option>全部</option><option>V2 改善</option><option>V2 退步</option><option>V3 改善</option><option>V3 退步</option></select>
+<input id="search" placeholder="搜索摘要、类别或组号"><div id="examples"></div></section></main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const $=id=>document.getElementById(id), d=JSON.parse($('data').textContent)
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const names=[...new Set(d.groups.map(g=>g.name))]
+const group=n=>d.groups.filter(g=>g.name===n)
+$('meta').textContent=[d.model,d.device,d.split==='test'?'测试集':'验证集',d.n+' 题',d.preview?'小样本预览，不能代表全量结果':'完整题集'].join('　·　')
+$('model').innerHTML=names.map(n=>'<option>'+esc(n)+'</option>').join('')
+$('metric').innerHTML=Object.entries(d.rules).map(([k,[title]])=>'<option value="'+k+'">'+title+(d.low.includes(k)?' ↓':' ↑')+'</option>').join('')
+function render(){
+ const k=$('metric').value, sign=d.low.includes(k)?-1:1
+ $('rule').textContent=d.rules[k][1]+(sign===1?' 越高越好。':' 越低越好。')
+ $('table').innerHTML='<table><tr><th>实验</th><th>V1 原始</th><th>V2 三行</th><th>V3 强约束</th><th>V2 − V1</th><th>V3 − V1</th></tr>'+names.map(n=>{
+ const sets=group(n),p=sets.map(s=>100*s.counts[k]/d.n)
+ return '<tr><td>'+esc(n)+'</td>'+p.map((x,i)=>'<td>'+x.toFixed(1)+'% <small>'+sets[i].counts[k]+'/'+d.n+' · '+sets[i].source+'</small><i style="width:'+x+'%"></i></td>').join('')+p.slice(1).map(x=>'<td><b class="'+(x===p[0]?'neutral':(x-p[0])*sign<0?'bad':'')+'">'+(x>p[0]?'+':'')+(x-p[0]).toFixed(1)+'</b></td>').join('')+'</tr>'
+ }).join('')+'</table>'
+ const sets=group($('model').value),f=$('filter').selectedIndex
+ let samples=[]
+ for(let i=0;i<d.n;i++){
+ const rows=sets.map(s=>s.rows[i]),r=rows[0]
+ if(![r.prompt,r.pair_id,r.category].join(' ').includes($('search').value))continue
+ if(f&&(rows[Math.ceil(f/2)].scores[k]-r.scores[k])*sign!==(f%2?1:-1))continue
+ samples.push('<details '+(samples.length?'':'open')+'><summary>#'+(i+1)+'　'+esc(r.category)+' · '+esc(r.pair_id)+'　'+rows.map(t=>Number(t.scores[k])).join(' / ')+'</summary>参考回答<pre>'+esc(r.chosen)+'</pre><div class="grid">'+rows.map((t,j)=>'<div><strong>V'+(j+1)+'　'+d.rules[k][0]+' '+Number(t.scores[k])+'</strong><pre>'+esc(t.prediction)+'</pre><details><summary>查看完整提示</summary><pre>'+esc(t.prompt)+'</pre></details></div>').join('')+'</div></details>')
+ }
+ $('examples').innerHTML='<p>共 '+samples.length+' 题 · 1 表示指标成立，0 表示不成立。筛选随上方指标切换。</p>'+samples.join('')
+}
+for(const id of ['metric','model','filter'])$(id).onchange=render
+$('search').oninput=render
+render()
+</script></html>
