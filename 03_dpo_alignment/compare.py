@@ -4,13 +4,20 @@ import json
 import re
 from pathlib import Path
 
+if __package__:
+    from .report import collect, generate
+else:
+    from report import collect, generate
+
 ROOT = Path(__file__).resolve().parent / "outputs"
 
 
 def compare(root=ROOT):
     rows = []
+    groups = []
     for record in sorted(root.glob("*/adapter/training.json")):
         run = record.parents[1]
+        groups.extend(collect(run))
         info = json.loads(record.read_text(encoding="utf8"))
         for path in sorted(run.glob("*/scores.json")):
             split = path.parent.name
@@ -38,6 +45,8 @@ def compare(root=ROOT):
         lines.append("|" + "|".join([row["run"], link, *rates]) + "|")
     (root/"comparison.md").write_text("\n".join(lines)+"\n", encoding="utf8")
     print(root/"comparison.md")
+    if groups:
+        generate(groups, root, "comparison")
 
 
 if __name__ == "__main__":

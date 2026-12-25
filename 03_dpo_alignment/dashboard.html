@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DPO · 科研摘要评估</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3f5;color:#163346;font:14px/1.65 "Microsoft YaHei",sans-serif}main{max-width:1320px;margin:auto;padding:22px}header{background:#123146;color:white;padding:24px;border-radius:16px}h1,h2,p{margin:0 0 8px}h1{font-size:25px}h2{font-size:18px}small{font-size:13px;color:#526c7c}header small{color:#a2dfd7;letter-spacing:2px}section,article{background:white;border:1px solid #dce5e9;border-radius:14px;padding:18px;overflow:auto;margin-top:14px}select,input,button{font:inherit;border:1px solid #aabdc9;background:white;border-radius:7px;color:#15344a;padding:6px 10px;max-width:100%;margin:4px 5px 4px 0}button{cursor:pointer}button:hover{background:#d4ebee}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.duo{display:grid;grid-template-columns:1.2fr 1fr;gap:14px}.value{font-size:29px;font-weight:700;display:block}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:7px;white-space:nowrap;border-bottom:1px solid #e3ebef}th{color:#526c7c;font-weight:500}td:first-child,th:first-child{text-align:left}b{color:#007964}.bad{color:#bc462e}.muted{color:#677e8b}.bar{display:block;background:#d7e4ec;height:5px;border-radius:4px;margin:3px auto 0 0}.after{background:#078a7d}summary{cursor:pointer;font-weight:600;padding:8px 0}details{border-bottom:1px solid #dae5eb}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;padding:10px;background:#f1f6f8;border-radius:8px;margin:6px 0}svg{width:100%;min-width:340px}.heat td{border:3px solid white;text-align:center}.heat td:first-child{text-align:left}.tag{padding:3px 7px;background:#e7f1f7;border-radius:5px;margin-right:5px;font-size:12px;display:inline-block}#cases .duo{grid-template-columns:1fr 1fr}.duo>*{min-width:0}#detail{color:#cae4eb}a{color:inherit}#chart{overflow:auto} @media(max-width:880px){main{padding:10px}.grid{grid-template-columns:1fr 1fr}.duo,#cases .duo{grid-template-columns:1fr}section{padding:12px}}
+</style>
+<main>
+<header><small>实验室　/　03　　DIRECT PREFERENCE OPTIMIZATION</small><h1>科研摘要提取 · 微调前后对照</h1>
+<select id="pick" aria-label="实验和集合"></select><div id="detail"></div>
+<a href="#examples">查看逐题回答</a>　<a href="#guide">指标说明</a></header>
+<div id="cards" class="grid"></div>
+<div class="duo"><section><h2>整体评分</h2><small>浅蓝为微调前，绿色为微调后。变化单位为百分点。</small><div id="score"></div></section>
+<section><h2>训练损失</h2><small>浅蓝为每步 Loss，绿色为近 10 步均值，橙色为轮均值。</small><div id="chart"></div><div id="epochs"></div><small>训练损失反映偏好目标的优化过程，不能替代验证集表现。</small></section></div>
+<section><h2>分类热力图</h2><select id="phase"><option value="1">微调后</option><option value="0">微调前</option><option value="2">变化（百分点）</option></select>
+<small>绿色代表表现较好或改善，橙色代表表现较差或退步。点击类别查看样本。</small><div id="heat"></div></section>
+<section><h2>横向对比</h2><small>仅比较同一集合类型。按需切换指标，训练起点和题集不同的实验请分别解读。</small><br><select id="axis"></select><div id="compare"></div></section>
+<section id="examples"><h2>逐题核查</h2><p id="changes"></p>
+<select id="cat"></select><select id="metric"></select><select id="change"></select><select id="tag"></select>
+<input id="query" placeholder="搜索组号、摘要或回答"><button id="clear">重置</button>
+<div id="cases"></div></section>
+<section id="guide"><h2>指标说明</h2><div id="rules"></div></section>
+</main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const $=id=>document.getElementById(id), {groups,metrics,low,note}=JSON.parse($('data').textContent)
+const keys=Object.keys(metrics),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const pct=x=>(100*x).toFixed(1)+'%', delta=d=>(d>0?'+':'')+d.toFixed(1)
+const name=k=>metrics[k][0]+(low.includes(k)?' ↓':' ↑')
+const opts=arr=>arr.map(([v,s])=>'<option value="'+esc(v)+'">'+esc(s)+'</option>').join('')
+const table=(heads,rows,cls='')=>'<table class="'+cls+'"><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</table>'
+const diff=(d,k)=>'<b class="'+(!d?'muted':(d<0)!==low.includes(k)?'bad':'')+'">'+delta(d)+'</b>'
+const bar=(n,cls='')=>'<i class="bar '+cls+'" style="width:'+n*100+'%"></i>'
+const rate=(g,k)=>g.counts[k].map(x=>x/g.n)
+const optionKeys=keys.map(k=>[k,name(k)])
+$('axis').innerHTML=$('metric').innerHTML=opts(optionKeys)
+$('axis').value=$('metric').value='content_exact'
+$('pick').innerHTML=opts(groups.map((g,i)=>[i,g.run+'　'+(g.split.startsWith('eval')?'测试集':'验证集')+' / '+g.split]))
+$('rules').innerHTML='<p>'+esc(note)+'</p>'+keys.map(k=>'<p><strong>'+name(k)+'</strong>　<small>'+k+'</small><br>'+esc(metrics[k][1])+'</p>').join('')
+let g
+function curve(m){
+ const y=m.loss, n=y.length, size=n/m.epochs, max=Math.max(...y,0.001)*1.05, min=Math.min(...y,0)*1.05
+ const mean=v=>v.reduce((a,b)=>a+b,0)/v.length
+ const X=i=>48+426*i/Math.max(1,n-1), Y=v=>18+182*(max-v)/(max-min)
+ let s='<svg viewBox="0 0 494 238" role="img" aria-label="DPO 训练损失折线图">'
+ for(let i=0;i<=4;i++){let v=min+(max-min)*i/4;s+='<path stroke="#e0ebef" d="M48 '+Y(v)+'h426"/><text x="0" y="'+(Y(v)+4)+'" font-size="12">'+v.toFixed(3)+'</text>'}
+ function plot(data,color,w){s+='<polyline fill="none" stroke="'+color+'" stroke-width="'+w+'" points="'+data.map((v,i)=>X(i)+','+Y(v)).join(' ')+'"/>'}
+ plot(y,'#99bcd6',1.5);plot(y.map((v,i)=>mean(y.slice(Math.max(i-9,0),i+1))),'#008370',2.6)
+ let rows=[]
+ if(Number.isInteger(size)&&size)for(let i=0;i<m.epochs;i++){
+ let start=i*size,a=y.slice(start,start+size),v=mean(a)
+ s+='<path stroke="#dc842e" stroke-width="2" stroke-dasharray="5 3" d="M'+X(start)+' '+Y(v)+'H'+X(start+size-1)+'"/><path stroke="#96aab5" stroke-dasharray="3 4" d="M'+X(start)+' 18v182"/><text font-size="12" x="'+X(start)+'" y="220">'+(start+1)+'</text>'
+ rows.push([i+1,start+1+' – '+(start+size),v.toFixed(5),a.at(-1).toFixed(5)])
+ }
+ $('chart').innerHTML=s+'<text x="450" y="220" font-size="12">'+n+'</text></svg>'
+ $('epochs').innerHTML=table(['轮次','训练步','平均损失','末步损失'],rows)
+}
+function heat(){
+ const p=+$('phase').value
+ $('heat').innerHTML=table(['类别','题数',...keys.map(name)],Object.entries(g.categories).map(([c,v])=>[
+ '<button data-cat="'+esc(c)+'">'+esc(c)+'</button>',v.n,...keys.map(k=>{
+ const [a,b]=rate(v,k), z=p===2?b-a:[a,b][p]-.5, q=low.includes(k)?-z:z
+ return '<span style="display:block;padding:7px;background:rgba('+(q>0?'42,173,141':'237,132,80')+','+Math.min(.65,Math.abs(q)*1.2)+')" title="'+v.counts[k].join(' → ')+' / '+v.n+'">'+(p===2?delta(100*z):pct([a,b][p]))+'</span>'
+ })]),'heat')
+}
+function compare(){
+ const k=$('axis').value, maxTime=Math.max(1,...groups.map(h=>h.meta.seconds)),maxMem=Math.max(1,...groups.map(h=>h.meta.peak_MiB||0))
+ $('compare').innerHTML=table(['实验 / 集合','Rank','轮数','学习率','秒','峰值 MiB','微调前','微调后','变化'],groups.filter(h=>h.split.split('_')[0]===g.split.split('_')[0]).map(h=>{
+ const [a,b]=rate(h,k),m=h.meta
+ return [esc(h.run+' / '+h.split),m.rank,m.epochs,m.lr,m.seconds.toFixed(1)+bar(m.seconds/maxTime),m.peak_MiB==null?'—':m.peak_MiB.toFixed(0)+bar(m.peak_MiB/maxMem),pct(a),pct(b)+bar(b,'after'),diff(100*(b-a),k)]
+ }))
+}
+const changes=['均未命中','改善','退步','保持命中']
+function transition(r,k){
+ let i=2*Number(r.x[k])+Number(r.y[k])
+ return low.includes(k)?['保持无异常','退步','改善','持续异常'][i]:changes[i]
+}
+function cases(){
+ const k=$('metric').value
+ const list=g.rows.map((r,i)=>({...r,index:i+1})).filter(r=>(!$('cat').value||r.cat===$('cat').value)&&(!$('tag').value||r.tags.includes($('tag').value))&&(!$('change').value||transition(r,k)===$('change').value)&&[r.id,r.prompt,r.before,r.after].join(' ').includes($('query').value.trim()))
+ $('cases').innerHTML='<p>筛选结果 '+list.length+' / '+g.n+'　当前变化指标为 '+name(k)+'</p>'+list.map((r,i)=>'<details '+(i?'':'open')+'><summary>#'+r.index+'　'+esc(r.id)+'　'+esc(r.cat)+'　'+transition(r,k)+'　'+r.tags.slice(1).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'</summary><pre>'+esc(r.prompt)+'</pre><div class="duo">'+[['偏好回答',r.ref],['非偏好回答',r.rejected],['微调前',r.before],['微调后',r.after]].map(([t,v])=>'<div><strong>'+t+'</strong><pre>'+esc(v)+'</pre></div>').join('')+'</div>'+keys.map(key=>'<span class="tag">'+name(key)+' '+Number(r.x[key])+' → '+Number(r.y[key])+'</span>').join('')+'</details>').join('')
+}
+function reset(){
+ $('metric').value='content_exact'
+ $('cat').value=$('tag').value=$('query').value=''
+ setChanges()
+}
+function setChanges(){
+ $('change').innerHTML=opts([['','全部变化'],...(low.includes($('metric').value)?['保持无异常','退步','改善','持续异常']:changes).map(t=>[t,t])])
+ cases()
+}
+function render(){
+ g=groups[+$('pick').value]
+ const m=g.meta
+ $('detail').textContent=m.model+' · '+(m.sft?'SFT 起点':'指令底模')+' · Rank '+m.rank+' · '+m.epochs+' 轮 · lr '+m.lr+' · β '+m.beta+' · '+g.n+' 题 · '+m.seconds.toFixed(1)+' 秒 · '+(m.peak_MiB?.toFixed(0)??'—')+' MiB'
+ $('cards').innerHTML=['preferred','content_exact','accuracy_value','format_accuracy'].map(k=>{
+ const [a,b]=rate(g,k)
+ return '<article>'+name(k)+'<strong class="value">'+pct(b)+'</strong><small>原 '+pct(a)+'　'+diff(100*(b-a),k)+' 个百分点</small></article>'
+ }).join('')
+ $('score').innerHTML=table(['指标','微调前','微调后','变化'],keys.map(k=>{
+ const [a,b]=rate(g,k)
+ return ['<span title="'+esc(metrics[k][1])+'">'+name(k)+'</span>',g.counts[k][0]+'/'+g.n+' · '+pct(a)+bar(a),g.counts[k][1]+'/'+g.n+' · '+pct(b)+bar(b,'after'),diff(100*(b-a),k)]
+ }))
+ $('cat').innerHTML=opts([['','全部类别'],...Object.keys(g.categories).map(c=>[c,c])])
+ $('tag').innerHTML=opts([['','全部诊断'],...Array.from(new Set(g.rows.flatMap(r=>r.tags.slice(1)))).map(t=>[t,t])])
+ $('changes').textContent='三字段全对　'+changes.map(c=>c+' '+(g.changes[c]||0)).join('　')
+ curve(m);heat();compare();reset()
+}
+$('pick').onchange=render;$('axis').onchange=compare;$('phase').onchange=heat
+$('metric').onchange=setChanges;$('tag').onchange=$('cat').onchange=$('change').onchange=$('query').oninput=cases
+$('clear').onclick=reset
+$('heat').onclick=e=>{if(e.target.dataset.cat){reset();$('cat').value=e.target.dataset.cat;cases();$('examples').scrollIntoView()}}
+render()
+</script></html>

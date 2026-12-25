@@ -148,7 +148,7 @@ def select_run(root, requested=None, mode="lora", rank=8, epochs=None, lr=None):
     raise ValueError(f"没有匹配的完整权重 {requested or filters}。运行 list 查看可选目录。")
 
 
-def main(folder, grade, data_folder=None, dpo=False, summarize=None, allow_base=False, extra_test=None, report=None):
+def main(folder, grade, data_folder=None, dpo=False, summarize=None, allow_base=False, extra_test=None, report=None, finish=None):
     p = argparse.ArgumentParser()
     p.add_argument("action", choices=["list", "check", "smoke", "train", "eval", "ask"])
     p.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
@@ -298,10 +298,18 @@ def main(folder, grade, data_folder=None, dpo=False, summarize=None, allow_base=
                            pad_token_id=tok.eos_token_id, temperature=None, top_p=None, top_k=None)
         return tok.decode(y[0, x.size(1):], skip_special_tokens=True).strip()
 
+    def progress(items, title):
+        if not dpo or smoke:
+            return items
+        from tqdm import tqdm
+        return tqdm(items, desc=title, dynamic_ncols=True, mininterval=0.5)
+
     @torch.no_grad()
-    def evaluate(examples=test):
+    def evaluate(examples=None, title="评估"):
+        if examples is None:
+            examples = test
         rows = []
-        for row in examples:
+        for row in progress(examples, title):
             text = answer(row["prompt"])
             scores = grade(row, text)
             if dpo:
@@ -311,17 +319,18 @@ def main(folder, grade, data_folder=None, dpo=False, summarize=None, allow_base=
             rates = summarize(rows)
         else:
             rates = {k: sum(r["scores"][k] for r in rows)/len(rows) for k in rows[0]["scores"]}
-        print(rates)
+        if not dpo or smoke:
+            print(rates)
         return rows, rates
 
     if args.action == "ask":
         print(answer(args.prompt))
         return
-    def evaluate_dpo():
+    def evaluate_dpo(stage):
         results = {}
         for key, examples in evaluation_sets.items():
-            print(key, len(examples))
-            results[key] = evaluate(examples)
+            title = stage + ("验证集" if key=="validation" else "测试集")
+            results[key] = evaluate(examples, title)
         return results
 
     def save_dpo_pairs(baseline, tuned):
@@ -334,8 +343,10 @@ def main(folder, grade, data_folder=None, dpo=False, summarize=None, allow_base=
     if args.action == "eval":
         if dpo:
             with model.disable_adapter():
-                baseline = evaluate_dpo()
-            save_dpo_pairs(baseline, evaluate_dpo())
+                baseline = evaluate_dpo("微调前 · ")
+            save_dpo_pairs(baseline, evaluate_dpo("微调后 · "))
+            if finish:
+                finish(out)
             return
         if extra_test and not use_base:
             with model.disable_adapter():
@@ -351,13 +362,13 @@ def main(folder, grade, data_folder=None, dpo=False, summarize=None, allow_base=
         print(json.dumps(after, ensure_ascii=False, indent=2))
         return
     if dpo:
-        baseline = evaluate_dpo()
+        baseline = evaluate_dpo("微调前 · ")
     else:
         before, initial = evaluate()
     # 新增 LoRA 的 B 初始为零，缓存初始参考模型的偏好差，避免再加载一份模型。
     if dpo:
         with torch.no_grad():
-            for row in train:
+            for row in progress(train, "参考模型 · 偏好分数"):
                 row["reference"] = float(margin(row))
     model.train()
     model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant":False})
@@ -369,7 +380,8 @@ def main(folder, grade, data_folder=None, dpo=False, summarize=None, allow_base=
     start = time.perf_counter()
     for epoch in range(1 if smoke else args.epochs):
         rng.shuffle(train)
-        for pos in range(0, len(train), 4):
+        batches = progress(range(0, len(train), 4), f"DPO · 轮次 {epoch+1}/{args.epochs}")
+        for pos in batches:
             batch = train[pos:pos+4]
             opt.zero_grad(set_to_none=True)
             value = 0
@@ -385,7 +397,13 @@ def main(folder, grade, data_folder=None, dpo=False, summarize=None, allow_base=
                 raise RuntimeError("没有有效梯度")
             opt.step()
             history.append(value)
-            print(f"epoch {epoch+1} | step {len(history)} | loss {value:.5f}")
+            if dpo and not smoke:
+                info = dict(step=len(history), loss=f"{value:.4f}", avg=f"{sum(history)/len(history):.4f}")
+                if device == "cuda":
+                    info["MiB"] = round(torch.cuda.memory_allocated()/2**20)
+                batches.set_postfix(info, refresh=False)
+            else:
+                print(f"epoch {epoch+1} | step {len(history)} | loss {value:.5f}")
     if device == "cuda":
         torch.cuda.synchronize()
     metrics = dict(model=args.model, sft=str(args.sft.resolve()) if args.sft else None, mode=mode, rank=args.rank,
@@ -394,7 +412,7 @@ def main(folder, grade, data_folder=None, dpo=False, summarize=None, allow_base=
                    peak_MiB=torch.cuda.max_memory_allocated()/2**20 if device=="cuda" else None)
     model.gradient_checkpointing_disable()
     if dpo:
-        tuned = evaluate_dpo()
+        tuned = evaluate_dpo("微调后 · ")
         metrics.update(objective="dpo", beta=0.1, split=args.split)
     else:
         after, final = evaluate()
@@ -408,6 +426,8 @@ def main(folder, grade, data_folder=None, dpo=False, summarize=None, allow_base=
         save_dpo_pairs(baseline, tuned)
         (out/"adapter"/"training.json").write_text(json.dumps(metrics, indent=2), encoding="utf8")
         print(out)
+        if finish:
+            finish(out)
         return
     if extra_test:
         dest = out/"eval"
